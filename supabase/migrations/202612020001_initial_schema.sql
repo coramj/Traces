@@ -12,7 +12,7 @@ create table public.profiles (
   preferred_language text not null default 'en',
   timezone text not null default 'UTC',
   location_sharing_enabled boolean not null default false,
-  notification_preferences jsonb not null default '{}'::jsonb,
+  notification_preferences jsonb not null default '{"weather":true,"push":false}'::jsonb,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
@@ -47,6 +47,21 @@ create table public.trip_members (
 create unique index trip_members_user_unique_idx on public.trip_members(trip_id, user_id) where user_id is not null;
 create unique index trip_members_pending_email_idx on public.trip_members(trip_id, lower(invited_email)) where user_id is null and status = 'pending';
 create index trip_members_user_idx on public.trip_members(user_id, status, trip_id);
+
+-- Bearer invite links store only a SHA-256 digest; the raw link token is never persisted.
+create table public.trip_invitations (
+  id uuid primary key default gen_random_uuid(),
+  trip_id uuid not null references public.trips(id) on delete cascade,
+  token_hash text not null unique check (token_hash ~ '^[0-9a-f]{64}$'),
+  role public.trip_role not null check (role in ('editor', 'viewer')),
+  created_by uuid not null references public.profiles(id) on delete cascade,
+  expires_at timestamptz not null,
+  max_uses integer not null default 10 check (max_uses between 1 and 100),
+  use_count integer not null default 0 check (use_count >= 0),
+  revoked_at timestamptz,
+  created_at timestamptz not null default now()
+);
+create index trip_invitations_trip_idx on public.trip_invitations(trip_id, created_at desc);
 
 create table public.memories (
   id uuid primary key default gen_random_uuid(),
@@ -131,6 +146,15 @@ create table public.notifications (
   created_at timestamptz not null default now()
 );
 create index notifications_user_unread_idx on public.notifications(user_id, created_at desc) where read_at is null;
+
+create table public.weather_cache (
+  location_key text primary key,
+  latitude double precision not null,
+  longitude double precision not null,
+  forecast jsonb not null,
+  fetched_at timestamptz not null default now(),
+  expires_at timestamptz not null
+);
 
 create table public.device_tokens (
   id uuid primary key default gen_random_uuid(),
@@ -254,6 +278,61 @@ end $$;
 revoke all on function public.accept_my_trip_invitations() from public, anon;
 grant execute on function public.accept_my_trip_invitations() to authenticated;
 
+create or replace function public.create_trip_invite(target_trip uuid, invite_token_hash text, target_role public.trip_role default 'viewer')
+returns table(invite_id uuid, expires_at timestamptz) language plpgsql security definer set search_path = '' as $$
+begin
+  if auth.uid() is null then raise exception 'Sign in to create a trip invitation.'; end if;
+  if not public.can_edit_trip(target_trip) then raise exception 'You do not have permission to invite people to this trip.'; end if;
+  if target_role not in ('editor', 'viewer') or invite_token_hash !~ '^[0-9a-f]{64}$' then raise exception 'The invitation details are invalid.'; end if;
+  return query insert into public.trip_invitations as i (trip_id, token_hash, role, created_by, expires_at, max_uses)
+    values (target_trip, invite_token_hash, target_role, auth.uid(), now() + interval '7 days', 10)
+    returning i.id, i.expires_at;
+end $$;
+revoke all on function public.create_trip_invite(uuid, text, public.trip_role) from public, anon;
+grant execute on function public.create_trip_invite(uuid, text, public.trip_role) to authenticated;
+
+create or replace function public.accept_trip_invite(invite_token text)
+returns uuid language plpgsql security definer set search_path = '' as $$
+declare invitation public.trip_invitations%rowtype;
+begin
+  if auth.uid() is null then raise exception 'Sign in to join this trip.'; end if;
+  if length(invite_token) < 32 or length(invite_token) > 128 then raise exception 'This invitation link is invalid or expired.'; end if;
+  select * into invitation from public.trip_invitations i
+    where i.token_hash = encode(extensions.digest(convert_to(invite_token, 'UTF8'), 'sha256'), 'hex')
+      and i.revoked_at is null and i.expires_at > now() and i.use_count < i.max_uses
+    for update;
+  if not found then raise exception 'This invitation link is invalid, expired, revoked or full.'; end if;
+  insert into public.trip_members (trip_id, user_id, role, status, invited_by, joined_at)
+    values (invitation.trip_id, auth.uid(), invitation.role, 'accepted', invitation.created_by, now())
+    on conflict (trip_id, user_id) where user_id is not null do nothing;
+  update public.trip_invitations set use_count = use_count + 1 where id = invitation.id;
+  return invitation.trip_id;
+end $$;
+revoke all on function public.accept_trip_invite(text) from public, anon;
+grant execute on function public.accept_trip_invite(text) to authenticated;
+
+create or replace function public.list_trip_invites(target_trip uuid)
+returns table(invite_id uuid, role public.trip_role, expires_at timestamptz, use_count integer, max_uses integer, revoked_at timestamptz, created_at timestamptz)
+language sql stable security definer set search_path = '' as $$
+  select i.id, i.role, i.expires_at, i.use_count, i.max_uses, i.revoked_at, i.created_at
+  from public.trip_invitations i where i.trip_id = target_trip and public.can_edit_trip(target_trip)
+  order by i.created_at desc limit 20
+$$;
+revoke all on function public.list_trip_invites(uuid) from public, anon;
+grant execute on function public.list_trip_invites(uuid) to authenticated;
+
+create or replace function public.revoke_trip_invite(target_invite uuid)
+returns boolean language plpgsql security definer set search_path = '' as $$
+declare invite_trip uuid;
+begin
+  select trip_id into invite_trip from public.trip_invitations where id = target_invite;
+  if invite_trip is null or not public.can_edit_trip(invite_trip) then raise exception 'You do not have permission to revoke this invitation.'; end if;
+  update public.trip_invitations set revoked_at = now() where id = target_invite and revoked_at is null;
+  return found;
+end $$;
+revoke all on function public.revoke_trip_invite(uuid) from public, anon;
+grant execute on function public.revoke_trip_invite(uuid) to authenticated;
+
 create trigger on_auth_user_created after insert on auth.users for each row execute function public.handle_new_user();
 -- OAuth users who signed in before this migration still need their profile row.
 insert into public.profiles(id, display_name, avatar_path)
@@ -269,12 +348,14 @@ create trigger memory_notes_touch before update on public.memory_notes for each 
 alter table public.profiles enable row level security;
 alter table public.trips enable row level security;
 alter table public.trip_members enable row level security;
+alter table public.trip_invitations enable row level security;
 alter table public.memories enable row level security;
 alter table public.memory_notes enable row level security;
 alter table public.trip_messages enable row level security;
 alter table public.location_sharing_sessions enable row level security;
 alter table public.live_locations enable row level security;
 alter table public.notifications enable row level security;
+alter table public.weather_cache enable row level security;
 alter table public.device_tokens enable row level security;
 alter table public.trace_interactions enable row level security;
 
@@ -348,6 +429,16 @@ create policy "active sharers send location broadcasts" on realtime.messages for
       and s.status = 'active' and s.ends_at > now()
   )
 );
+create policy "recently stopped sharers broadcast marker removal" on realtime.messages for insert to authenticated with check (
+  extension = 'broadcast' and event = 'location_stopped'
+  and payload ->> 'userId' = auth.uid()::text
+  and public.trip_id_from_location_topic(realtime.topic()) is not null
+  and exists (
+    select 1 from public.location_sharing_sessions s
+    where s.trip_id = public.trip_id_from_location_topic(realtime.topic()) and s.user_id = auth.uid()
+      and s.status = 'stopped' and s.stopped_at > now() - interval '2 minutes'
+  )
+);
 create policy "users join only their private journal channel" on realtime.messages for select to authenticated using (
   realtime.topic() = 'journal:' || auth.uid()::text
 );
@@ -372,7 +463,7 @@ create policy "owners or editors delete private photos" on storage.objects for d
 do $$
 declare table_name text;
 begin
-  foreach table_name in array array['trips', 'trip_members', 'memories', 'trip_messages', 'live_locations', 'location_sharing_sessions'] loop
+  foreach table_name in array array['trips', 'trip_members', 'memories', 'trip_messages', 'live_locations', 'location_sharing_sessions', 'notifications'] loop
     if not exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = table_name) then
       execute format('alter publication supabase_realtime add table public.%I', table_name);
     end if;

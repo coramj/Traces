@@ -36,12 +36,12 @@ export async function stopNativeLocationWatch() {
   await BackgroundGeolocation.removeWatcher({ id })
 }
 
-export function subscribeToTripLocations(tripId: string, onLocation: (payload: LocationFix & { userId: string; updatedAt: string }) => void) {
+export function subscribeToTripLocations(tripId: string, onLocation: (payload: LocationFix & { userId: string; updatedAt: string }) => void, onStop?: (userId: string) => void) {
   if (!supabase) throw new Error('Supabase is not configured.')
   return supabase.channel(`trip:${tripId}:location`, { config: { private: true } }).on('broadcast', { event: 'location' }, ({ payload }) => {
     if (typeof payload?.userId !== 'string' || typeof payload?.latitude !== 'number' || typeof payload?.longitude !== 'number' || typeof payload?.updatedAt !== 'string') return
     onLocation(payload as LocationFix & { userId: string; updatedAt: string })
-  }).subscribe()
+  }).on('broadcast', { event: 'location_stopped' }, ({ payload }) => { if (typeof payload?.userId === 'string') onStop?.(payload.userId) }).subscribe()
 }
 
 async function getPublisherChannel(tripId: string) {
@@ -66,6 +66,12 @@ export async function closeTripLocationChannel(tripId: string) {
   if (!entry || !supabase) return
   publisherChannels.delete(tripId)
   await supabase.removeChannel(entry.channel)
+}
+
+export async function broadcastLocationStopped(tripId: string, userId: string) {
+  const channel = await getPublisherChannel(tripId)
+  const result = await channel.send({ type: 'broadcast', event: 'location_stopped', payload: { userId } })
+  if (result !== 'ok') throw new Error('Trip members may see the last shared marker until it expires.')
 }
 
 export async function persistAndBroadcastLocation(input: { tripId: string; userId: string; sessionId: string; fix: LocationFix }) {

@@ -57,16 +57,37 @@ Types in `src/lib/database.types.ts` are maintained alongside the migration. Aft
 npx supabase gen types typescript --local | Set-Content -Encoding utf8 src/lib/database.types.ts
 ```
 
-## What works in this first version
+## Current application capabilities
 
-- Responsive app shell and client-side routes for trips, trip map, memory gallery, photo capture, profile, and Trace.
-- Search and category filters, clustered Mapbox markers when configured, selected-memory previews, trip creation, and pending Supabase email invitations in cloud mode.
-- Native camera capture and one-time location permission through Capacitor plugins; browser photo selection and one-time geolocation remain available on the web.
-- Local photo-first saving to IndexedDB, local/cloud status labels, immediate upload retry with backoff, and retry when connectivity returns. Upload object paths and memory IDs are stable for duplicate-safe retries.
-- Google OAuth, profile editing, private trip data access, signed URLs for private photos, trip/member/memory Realtime refresh, and Trace's authenticated Edge Function when Supabase is configured.
-- An installable PWA shell with a manifest and local assets.
+- Responsive app shell with trips, map, memory gallery, photo capture, profile, and Trace.
+- Private Supabase trips and memories, image storage, signed image URLs, and Realtime refresh when cloud configuration and the SQL migration are installed.
+- Trip invitations by email address (the app records the invitation but does not send email) and revocable share links. Share links grant viewer or editor access, expire after seven days, allow up to ten joins, and store only a token hash. Joining a link requires sign-in and an explicit Join action.
+- Native live-location sharing controls on each trip. Sharing is opt-in, visible to trip members, lasts for a selected duration, can be stopped manually, and updates latest-position markers on the map. The browser does not claim background tracking.
+- A private in-app notification inbox, weather preferences, and opt-in native push registration.
+- An Open-Meteo weather checker with a 30-minute forecast cache and one-per-trip/day deduplication for approaching-rain alerts. Cloud scheduling requires the SQL in `supabase/schedule-weather-alerts.sql`.
+- Local photo-first saving to IndexedDB, local/cloud status labels, immediate upload retry with backoff, and retry when connectivity returns.
+- An installable PWA shell. Mapbox is lazy-loaded and excluded from the app-shell precache; a configured Mapbox token is required for maps.
 
-## Native builds and location-sharing limits
+## Cloud setup for invites, weather, and push
+
+1. Apply `supabase/migrations/202612020001_initial_schema.sql` in the hosted project's SQL Editor. The migration includes RLS, invite-link RPCs, location sessions, notification preferences, and the forecast cache.
+2. Deploy the Edge Functions from the repository root:
+
+   ```powershell
+   supabase functions deploy trace-chat
+   supabase functions deploy weather-alerts
+   supabase functions deploy send-push
+   ```
+
+3. Set `NOTIFICATION_WORKER_SECRET` as a Supabase Edge Function secret. Use a newly generated random value and keep it outside Vercel and the repository. Set the same value in the Vault entry named `traces_notification_worker_secret` before running the scheduler SQL.
+4. Configure mobile push-provider secrets in Supabase Edge Function secrets:
+   - `FIREBASE_SERVICE_ACCOUNT_JSON`: Firebase service-account JSON with FCM send permission (Android).
+   - `APNS_TEAM_ID`, `APNS_KEY_ID`, `APNS_PRIVATE_KEY`, and `APNS_BUNDLE_ID` (iOS). The default APNs host is production; set `APNS_HOST` to Apple's sandbox endpoint only for sandbox builds.
+5. In `supabase/schedule-weather-alerts.sql`, replace the project URL and worker-secret placeholders, then run that script once in the SQL Editor. It schedules a cloud check every 30 minutes through Supabase Cron/`pg_net`; no local machine needs to stay running. The Open-Meteo forecast API does not require an API key.
+
+The weather worker checks trips ending today or later and starting within 24 hours, uses the latest geotagged memory or geocodes the trip destination, caches hourly forecasts for 30 minutes, and alerts when measurable rain is likely within three hours. Users can turn weather alerts off in Profile. Push is sent only to opted-in users with an enabled device token. The inbox also records each weather alert.
+
+## Native builds and release setup
 
 ```powershell
 npx cap add android
@@ -74,14 +95,10 @@ npx cap add ios
 npm run cap:sync
 ```
 
-Android can be built on a configured Android workstation. iOS requires macOS and Xcode. The Capacitor camera/geolocation plugins need native permission strings and real-device validation before release.
+Android builds need Android Studio and the `google-services.json` file in `android/app/` for FCM. iOS builds need macOS/Xcode, an Apple Developer account, the Push Notifications capability, APNs credentials, and the app's bundle ID `com.traces.travel`. Add iOS location permission descriptions (`NSLocationWhenInUseUsageDescription` and `NSLocationAlwaysAndWhenInUseUsageDescription`) and the `location` background mode in `Info.plist`. Push capabilities and provisioning profiles also need to be enabled in Xcode. Follow the [Capacitor push setup guide](https://capacitorjs.com/docs/guides/push-notifications-firebase).
 
-The selected background plugin is `@capacitor-community/background-geolocation` 1.2.x. Its upstream documents Capacitor 7 support, Android foreground notification requirements, iOS `Always` permission and the `location` background mode. This is a dependency and integration target; TRACES does not start a live-sharing session in this first version. The location schema and privacy policies are present, while the consent/session UI and native upload loop still need implementation and device testing. Background GPS is intentionally not claimed as working.
+TRACES selects `@capacitor-community/background-geolocation`, which documents Android/iOS support and Capacitor 7 compatibility. Android's legacy bridge option and Capacitor's native HTTP fetch patch are enabled for background update delivery. The plugin requires a persistent Android notification, and operating systems can still throttle or stop background work. Location sharing must be validated on real Android and iOS devices before launch; the web build cannot provide reliable background tracking. See the [plugin's platform requirements](https://github.com/capacitor-community/background-geolocation) and [Capacitor's native HTTP configuration](https://capacitorjs.com/docs/v8/apis/http).
 
-Plugin references checked on 2026-12-02:
+Weather schedules use Supabase's hosted [Cron and Edge Function integration](https://supabase.com/docs/guides/functions/schedule-functions). Push registration and delivery require the platform credentials above; they do not work in a browser-only Vercel deployment. Email invitations currently create an in-app pending invitation but do not send email.
 
-- [Community plugin README](https://github.com/capacitor-community/background-geolocation): iOS/Android only; Capacitor 7 maps to plugin v1; current changelog includes 1.2.27; Android requires a persistent notification and `android.useLegacyBridge`; its README warns that Android throttles WebView HTTP requests after five minutes in the background.
-- [Capacitor Geolocation docs](https://capacitorjs.com/docs/apis/geolocation): the standard geolocation plugin does not itself provide reliable continuous background tracking.
-- [Cap-go plugin comparison](https://github.com/Cap-go/capacitor-background-geolocation): a possible future alternative for higher-accuracy tracking; its documentation marks Capacitor 7 support as on-demand maintenance while the current major is actively maintained.
-
-Weather retrieval, scheduled weather alerts, push delivery, native background location session controls, edit/delete trip flows, trip-message UI, and end-to-end mobile testing are not wired up yet. They are not represented as working features in the app.
+Edit/delete trip flows, trip-message UI, and end-to-end testing on physical mobile devices remain outside this milestone.

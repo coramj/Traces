@@ -8,6 +8,8 @@ export type MemoryRow = { id: string; trip_id: string; author_id: string; title:
 export type Database = { public: {
   Tables: {
     profiles: Table<ProfileRow>; trips: Table<TripRow>; trip_members: Table<TripMemberRow>; memories: Table<MemoryRow>;
+    trip_invitations: Table<{ id: string; trip_id: string; token_hash: string; role: 'editor' | 'viewer'; created_by: string; expires_at: string; max_uses: number; use_count: number; revoked_at: string | null; created_at: string }>;
+    weather_cache: Table<{ location_key: string; latitude: number; longitude: number; forecast: Json; fetched_at: string; expires_at: string }>;
     memory_notes: Table<{ id: string; memory_id: string; author_id: string; body: string; created_at: string; updated_at: string }>;
     trip_messages: Table<{ id: string; trip_id: string; sender_id: string; body: string; confirmation_id: string | null; sent_at: string; created_at: string }>;
     location_sharing_sessions: Table<{ id: string; trip_id: string; user_id: string; status: 'active' | 'stopped' | 'expired'; consented_at: string; started_at: string; ends_at: string; stopped_at: string | null; created_at: string }>;
@@ -18,7 +20,7 @@ export type Database = { public: {
     trace_usage_windows: Table<{ user_id: string; window_start: string; scope_key: string; request_count: number }>;
   };
   Views: Record<string, never>;
-  Functions: { accept_my_trip_invitations: { Args: Record<string, never>; Returns: number }; consume_trace_request: { Args: { target_trip?: string | null }; Returns: boolean }; is_trip_member: { Args: { target_trip: string }; Returns: boolean }; can_edit_trip: { Args: { target_trip: string }; Returns: boolean } };
+  Functions: { accept_my_trip_invitations: { Args: Record<string, never>; Returns: number }; accept_trip_invite: { Args: { invite_token: string }; Returns: string }; create_trip_invite: { Args: { target_trip: string; invite_token_hash: string; target_role?: 'editor' | 'viewer' }; Returns: { invite_id: string; expires_at: string }[] }; list_trip_invites: { Args: { target_trip: string }; Returns: { invite_id: string; role: 'editor' | 'viewer'; expires_at: string; use_count: number; max_uses: number; revoked_at: string | null; created_at: string }[] }; revoke_trip_invite: { Args: { target_invite: string }; Returns: boolean }; consume_trace_request: { Args: { target_trip?: string | null }; Returns: boolean }; is_trip_member: { Args: { target_trip: string }; Returns: boolean }; can_edit_trip: { Args: { target_trip: string }; Returns: boolean } };
   Enums: { trip_role: 'owner' | 'editor' | 'viewer'; invitation_status: 'pending' | 'accepted' | 'declined' | 'revoked' };
   CompositeTypes: Record<string, never>;
 } }

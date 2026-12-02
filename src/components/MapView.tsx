@@ -3,11 +3,13 @@ import mapboxgl from 'mapbox-gl'
 import type { Feature, Point } from 'geojson'
 import type { Memory } from '../types'
 
-type Props = { memories: Memory[]; selectedId: string | null; onSelect: (id: string) => void }
-export function MapView({ memories, selectedId, onSelect }: Props) {
+type ParticipantLocation = { userId: string; name: string; initials: string; color: string; latitude: number; longitude: number; updatedAt: string }
+type Props = { memories: Memory[]; selectedId: string | null; onSelect: (id: string) => void; locations?: ParticipantLocation[] }
+export function MapView({ memories, selectedId, onSelect, locations = [] }: Props) {
   const container = useRef<HTMLDivElement>(null)
   const mapRef = useRef<mapboxgl.Map | null>(null)
   const photoMarkers = useRef<mapboxgl.Marker[]>([])
+  const participantMarkers = useRef<mapboxgl.Marker[]>([])
   const onSelectRef = useRef(onSelect)
   onSelectRef.current = onSelect
   const token = import.meta.env.VITE_MAPBOX_ACCESS_TOKEN
@@ -39,7 +41,7 @@ export function MapView({ memories, selectedId, onSelect }: Props) {
       map.on('mouseleave', 'memory-points', () => { map.getCanvas().style.cursor = '' })
       setMapReady(true)
     })
-    return () => { photoMarkers.current.forEach((marker) => marker.remove()); photoMarkers.current = []; map.remove(); mapRef.current = null }
+    return () => { photoMarkers.current.forEach((marker) => marker.remove()); photoMarkers.current = []; participantMarkers.current.forEach((marker) => marker.remove()); participantMarkers.current = []; map.remove(); mapRef.current = null }
   }, [token])
 
   useEffect(() => {
@@ -65,6 +67,27 @@ export function MapView({ memories, selectedId, onSelect }: Props) {
     map.on('zoom', updateVisibility); updateVisibility()
     return () => { map.off('zoom', updateVisibility) }
   }, [memories, mapReady, selectedId])
+
+  useEffect(() => {
+    const map = mapRef.current
+    if (!map || !mapReady) return
+    participantMarkers.current.forEach((marker) => marker.remove())
+    participantMarkers.current = []
+    locations.filter((item) => Date.now() - Date.parse(item.updatedAt) < 10 * 60_000).forEach((item) => {
+      const element = document.createElement('div')
+      element.className = 'participant-location-marker'
+      element.title = `${item.name} · updated ${new Date(item.updatedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`
+      const avatar = document.createElement('span')
+      avatar.className = 'participant-avatar-pin'
+      avatar.style.backgroundColor = item.color
+      const initials = document.createElement('span')
+      initials.textContent = item.initials
+      avatar.append(initials)
+      const dot = document.createElement('i')
+      element.append(avatar, dot)
+      participantMarkers.current.push(new mapboxgl.Marker({ element, anchor: 'bottom' }).setLngLat([item.longitude, item.latitude]).addTo(map))
+    })
+  }, [locations, mapReady])
 
   useEffect(() => {
     if (!selectedId || !mapRef.current) return
