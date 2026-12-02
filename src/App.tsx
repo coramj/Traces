@@ -45,6 +45,8 @@ function Shell() {
   const [cloudLoading, setCloudLoading] = useState(false)
   const [cloudError, setCloudError] = useState('')
   const setCloudJournal = useAppStore((state) => state.setCloudJournal)
+  const [sidebarOpen, setSidebarOpen] = useState(false)
+  const loc = useLocation()
   useEffect(() => {
     if (!supabase) return
     void supabase.auth.getSession().then(({ data }) => { setSession(data.session); setAuthReady(true) })
@@ -89,10 +91,7 @@ function Shell() {
   }, [session?.user.id, updateMemory, cloudLoading])
   if (hasSupabase && !authReady) return <AuthPage loading/>
   if (hasSupabase && !session) return <AuthPage/>
-  if (hasSupabase && cloudLoading) return <AuthPage loading message="Opening your journal…"/>
   if (hasSupabase && cloudError) return <div className="cloud-error"><TraceMark size="lg"/><h1>Your journal couldn't open.</h1><p>{cloudError}</p><button className="button button-quiet" onClick={() => void supabase?.auth.signOut()}><LogOut size={14}/> Sign out</button></div>
-  const [sidebarOpen, setSidebarOpen] = useState(false)
-  const loc = useLocation()
   const title = loc.pathname.startsWith('/trip') ? 'Trip map' : loc.pathname.startsWith('/memories') ? 'Memories' : loc.pathname.startsWith('/capture') ? 'Add a memory' : loc.pathname.startsWith('/trace') ? 'Your travel companion' : loc.pathname.startsWith('/profile') ? 'Your profile' : loc.pathname.startsWith('/trips/new') ? 'New trip' : 'Your trips'
   return <div className="app-shell"><Sidebar onClose={() => setSidebarOpen(false)}/>{sidebarOpen && <button className="sidebar-scrim" onClick={() => setSidebarOpen(false)} aria-label="Close navigation"/>}<main className="main-column"><header className="mobile-header"><button className="icon-button" onClick={() => setSidebarOpen(true)}><Menu size={19}/></button><TraceLogo/><Link to="/capture" className="icon-button"><Plus size={19}/></Link></header><div className="topbar"><div className="breadcrumb"><span>JOURNAL</span><span className="crumb-slash">/</span><strong>{title}</strong></div><div className="topbar-actions"><div className="sync-pill"><span className="sync-dot"/>{hasSupabase ? 'Cloud account' : 'Local demo'}<ChevronDown size={13}/></div><button className="icon-button notification-button" aria-label="Notifications"><Bell size={17}/><i/></button><Link to="/profile" className="top-avatar">{initials(useAppStore.getState().profileName)}</Link></div></div><Routes><Route path="/" element={<HomePage/>}/><Route path="/trips/new" element={<NewTripPage/>}/><Route path="/trip/:tripId" element={<TripPage/>}/><Route path="/memories" element={<MemoriesPage/>}/><Route path="/capture" element={<CapturePage/>}/><Route path="/trace" element={<TracePage/>}/><Route path="/profile" element={<ProfilePage/>}/><Route path="*" element={<Navigate to="/" replace/>}/></Routes><footer className="app-footer"><span>Made for the moments that stay.</span><span><span className="footer-status"/> {hasSupabase ? 'Supabase account · signed media' : 'Demo data stays on this device'}</span></footer></main></div>
 }
