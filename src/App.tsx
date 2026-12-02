@@ -1,12 +1,12 @@
-import { useEffect, useMemo, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import { Link, NavLink, Navigate, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { Camera as NativeCamera, CameraResultType, CameraSource } from '@capacitor/camera'
 import { Capacitor } from '@capacitor/core'
 import { Geolocation } from '@capacitor/geolocation'
-import { ArrowDown, ArrowLeft, ArrowRight, Bell, CalendarDays, Camera, Check, ChevronDown, ChevronRight, CircleHelp, Compass, Ellipsis, Filter, Globe2, Heart, ImagePlus, Layers2, LogOut, MapPin, Menu, MessageCircle, MoreHorizontal, Plus, Search, Send, Share2, ShieldCheck, Sparkles, Upload, Users, X } from 'lucide-react'
+import { ArrowDown, ArrowLeft, ArrowRight, Bell, CalendarDays, Camera, Check, ChevronDown, ChevronRight, CircleHelp, Compass, Ellipsis, Filter, Globe2, Heart, ImagePlus, Layers2, LoaderCircle, LogOut, MapPin, Menu, MessageCircle, MoreHorizontal, Plus, Search, Send, Share2, ShieldCheck, Sparkles, Upload, Users, X } from 'lucide-react'
 import { AvatarStack } from './components/AvatarStack'
-import { MapView } from './components/MapView'
+const MapView = lazy(() => import('./components/MapView').then((module) => ({ default: module.MapView })))
 import { MapLocationPicker } from './components/MapLocationPicker'
 import { TraceMark } from './components/TraceMark'
 import { createCloudTrip, hasSupabase, loadCloudJournal, supabase, uploadCloudMemory } from './lib/backend'
@@ -97,8 +97,24 @@ function Shell() {
 }
 function AuthPage({ loading = false, message }: { loading?: boolean; message?: string }) {
   const [error, setError] = useState('')
-  const signIn = async () => { if (!supabase) return; setError(''); const { error: authError } = await supabase.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: window.location.origin } }); if (authError) setError(authError.message) }
-  return <div className="auth-page"><div className="auth-card"><TraceLogo/><TraceMark size="lg" state={loading ? 'thinking' : 'idle'} animated/><div className="eyebrow">A PLACE FOR THE MOMENTS</div><h1>{loading ? message || 'Opening your journal…' : 'Go somewhere. Keep a little of it.'}</h1><p>{loading ? 'Your trips are on their way.' : 'Sign in with Google to keep your trips, memories, and people together.'}</p>{!loading && <button className="button button-primary google-button" onClick={() => void signIn}><GoogleGlyph/> Continue with Google</button>}{error && <small className="form-error">{error}</small>}<span className="auth-privacy"><ShieldCheck size={13}/> Your private trips stay yours.</span></div></div>
+  const [starting, setStarting] = useState(false)
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search)
+    const callbackError = params.get('error_description') || params.get('error')
+    if (callbackError) setError(callbackError.replaceAll('+', ' '))
+  }, [])
+  const signIn = async () => {
+    if (!supabase || starting) return
+    setError(''); setStarting(true)
+    try {
+      const { error: authError } = await supabase.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: window.location.origin } })
+      if (authError) { setError(authError.message); setStarting(false) }
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'Google sign-in could not start. Please try again.')
+      setStarting(false)
+    }
+  }
+  return <div className="auth-page"><div className="auth-card"><TraceLogo/><TraceMark size="lg" state={loading || starting ? 'thinking' : 'idle'} animated/><div className="eyebrow">A PLACE FOR THE MOMENTS</div><h1>{loading ? message || 'Opening your journal…' : starting ? 'Taking you to Google…' : 'Go somewhere. Keep a little of it.'}</h1><p>{loading ? 'Your trips are on their way.' : starting ? 'Your journal will be right here when you return.' : 'Sign in with Google to keep your trips, memories, and people together.'}</p>{!loading && <button className="button button-primary google-button" onClick={() => void signIn()} disabled={starting}>{starting ? <LoaderCircle className="oauth-spinner" size={15}/> : <GoogleGlyph/>}{starting ? 'Connecting to Google…' : 'Continue with Google'}</button>}{error && <small className="form-error" role="alert">{error}</small>}<span className="auth-privacy"><ShieldCheck size={13}/> Your private trips stay yours.</span></div></div>
 }
 function GoogleGlyph() { return <span className="google-glyph">G</span> }
 function PageIntro({ eyebrow, title, description, children }: { eyebrow: string; title: ReactNode; description?: string; children?: ReactNode }) { return <div className="page-intro"><div><div className="eyebrow">{eyebrow}</div><h1>{title}</h1>{description && <p>{description}</p>}</div>{children && <div className="intro-actions">{children}</div>}</div> }
@@ -154,7 +170,7 @@ function TripPage() {
   return <div className="trip-page">
     <div className="trip-page-heading"><div><Link to="/" className="back-link"><ArrowLeft size={14}/> YOUR TRIPS</Link><h1>{trip.name}</h1><div className="trip-subline"><MapPin size={14}/>{trip.destination}<span>·</span><CalendarDays size={14}/>{formatDate(trip.start)} — {formatDate(trip.end)}</div></div><div className="trip-head-actions"><AvatarStack members={trip.members}/><button className="button button-quiet" onClick={() => setInviteOpen(true)}><Share2 size={15}/> Invite</button><Link to="/capture" className="button button-primary"><Plus size={15}/> Add a memory</Link></div></div>
     <div className="trip-toolbar"><div className="map-view-tabs"><span className="map-tab active"><MapPin size={14}/> Map <span>{memories.length}</span></span><Link to="/memories" className="map-tab"><Layers2 size={14}/> Gallery</Link></div><div className="filter-scroll"><Filter size={14}/>{categories.map((category) => <button key={category} onClick={() => setFilter(category)} className={`filter-chip ${filter === category ? 'chosen' : ''}`}>{category}</button>)}</div></div>
-    <div className="trip-map-layout"><div className="map-canvas-wrap"><MapView memories={filtered} selectedId={selectedId} onSelect={setSelectedId}/><div className="map-canvas-label"><Globe2 size={14}/><span>{trip.destination}</span><span className="map-separator">/</span><small>{filtered.length} moments mapped</small></div><label className="map-search"><Search size={15}/><input aria-label="Search memories on this trip" value={mapQuery} onChange={(event) => setMapQuery(event.target.value)} placeholder="Find a place or memory..."/></label><div className="map-legend"><span/><span>Photo memories</span></div></div><aside className="memory-detail-panel">{selected ? <MemoryPreview memory={selected} trip={trip}/> : <div className="preview-empty"><ImagePlus size={24}/><span>Select a memory on the map</span></div>}<div className="map-memory-list"><div className="mini-list-heading"><span>ON THIS TRIP</span><span>{filtered.length} moments</span></div>{filtered.map((memory) => <button onClick={() => setSelectedId(memory.id)} key={memory.id} className={`mini-memory ${selectedId === memory.id ? 'mini-selected' : ''}`}><img src={memory.image} alt=""/><span><b>{memory.title || memory.location}</b><small>{memory.location} · {formatDate(memory.date)}</small></span><ChevronRight size={14}/></button>)}</div></aside></div>{inviteOpen && <InviteDialog trip={trip} onClose={() => setInviteOpen(false)}/>}</div>
+    <div className="trip-map-layout"><div className="map-canvas-wrap"><Suspense fallback={<div className="map-loading"><LoaderCircle className="oauth-spinner" size={18}/> Preparing your map…</div>}><MapView memories={filtered} selectedId={selectedId} onSelect={setSelectedId}/></Suspense><div className="map-canvas-label"><Globe2 size={14}/><span>{trip.destination}</span><span className="map-separator">/</span><small>{filtered.length} moments mapped</small></div><label className="map-search"><Search size={15}/><input aria-label="Search memories on this trip" value={mapQuery} onChange={(event) => setMapQuery(event.target.value)} placeholder="Find a place or memory..."/></label><div className="map-legend"><span/><span>Photo memories</span></div></div><aside className="memory-detail-panel">{selected ? <MemoryPreview memory={selected} trip={trip}/> : <div className="preview-empty"><ImagePlus size={24}/><span>Select a memory on the map</span></div>}<div className="map-memory-list"><div className="mini-list-heading"><span>ON THIS TRIP</span><span>{filtered.length} moments</span></div>{filtered.map((memory) => <button onClick={() => setSelectedId(memory.id)} key={memory.id} className={`mini-memory ${selectedId === memory.id ? 'mini-selected' : ''}`}><img src={memory.image} alt=""/><span><b>{memory.title || memory.location}</b><small>{memory.location} · {formatDate(memory.date)}</small></span><ChevronRight size={14}/></button>)}</div></aside></div>{inviteOpen && <InviteDialog trip={trip} onClose={() => setInviteOpen(false)}/>}</div>
 }
 function InviteDialog({ trip, onClose }: { trip: Trip; onClose: () => void }) {
   const [email, setEmail] = useState('')
