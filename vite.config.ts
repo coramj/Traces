@@ -7,7 +7,7 @@ export default defineConfig({
     registerType: 'autoUpdate',
     includeAssets: ['favicon.svg', 'assets/trace.png'],
     manifest: { name: 'TRACES — travel journal', short_name: 'TRACES', description: 'A shared map for the moments you want to keep.', theme_color: '#101113', background_color: '#101113', display: 'standalone', start_url: '/', icons: [{ src: '/favicon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any maskable' }] },
-    workbox: { navigateFallback: '/index.html', globPatterns: ['**/*.{js,css,html,svg,webmanifest}'] },
+    workbox: { navigateFallback: '/index.html', globPatterns: ['**/*.{js,css,html,svg,webmanifest}'], globIgnores: ['**/mapbox-*.js'] },
   })],
   build: {
     rollupOptions: {

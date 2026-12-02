@@ -7,7 +7,6 @@ const anonKey = import.meta.env.VITE_SUPABASE_ANON_KEY
 export const hasSupabase = Boolean(url && anonKey)
 export const supabase = hasSupabase ? createClient<Database>(url, anonKey) : null
 
-const fallbackCover = 'https://images.unsplash.com/photo-1500530855697-b586d89ba3ee?auto=format&fit=crop&w=1200&q=85'
 const palette = ['#cfb59e', '#c7a8aa', '#a6bba5', '#a7b5ca', '#cbbd91']
 
 export async function loadCloudJournal(userId: string) {
@@ -38,7 +37,7 @@ export async function loadCloudJournal(userId: string) {
     return ids.map((id) => people.get(id)).filter((person): person is Member => Boolean(person))
   }
   const cloudTrips = await Promise.all(tripRows.map(async (row) => {
-    let cover = fallbackCover
+    let cover = ''
     if (row.cover_path) { const result = await supabase!.storage.from('memory-photos').createSignedUrl(row.cover_path, 3600); if (!result.error && result.data) cover = result.data.signedUrl }
     return { id: row.id, name: row.name, destination: row.destination, start: row.starts_on || '', end: row.ends_on || '', description: row.description || '', cover, members: tripMembers(row.id, row.created_by) }
   }))
@@ -55,7 +54,7 @@ export async function createCloudTrip(input: { name: string; destination: string
   if (error) throw error
   const { error: memberError } = await supabase.from('trip_members').insert({ trip_id: data.id, user_id: userId, role: 'owner', status: 'accepted', invited_by: userId, joined_at: new Date().toISOString() })
   if (memberError) throw memberError
-  return { id: data.id, name: data.name, destination: data.destination, description: data.description || '', start: data.starts_on || '', end: data.ends_on || '', cover: fallbackCover, members: [{ id: userId, name: 'You', initials: 'YO', color: palette[2] }] }
+  return { id: data.id, name: data.name, destination: data.destination, description: data.description || '', start: data.starts_on || '', end: data.ends_on || '', cover: '', members: [{ id: userId, name: 'You', initials: 'YO', color: palette[2] }] }
 }
 
 export async function uploadCloudMemory(input: { file: File; userId: string; memory: { id: string; tripId: string; title: string; note: string; location: string; category: string; date: string; lat: number | null; lng: number | null } }) {

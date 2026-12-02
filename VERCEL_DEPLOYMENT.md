@@ -22,7 +22,7 @@ Open **Project → Settings → Environment Variables**. Add the three names fro
 | `VITE_SUPABASE_ANON_KEY` | Supabase project **API keys**, publishable/anon key | This is client-visible by design. Database and Storage access must remain protected by the included RLS policies and private bucket. Never use the `service_role` key here. |
 | `VITE_MAPBOX_ACCESS_TOKEN` | Mapbox **public** access token | Restrict it to your Vercel production domain and any preview domains you use. This token is client-visible. |
 
-Do not paste placeholder text as a value. The app can deploy without these values in local demo mode, but cloud sign-in/data require the Supabase values and the interactive map requires the Mapbox token.
+Do not paste placeholder text as a value. The app can deploy without these values in local-only mode, but cloud sign-in/data require the Supabase values and the interactive map requires the Mapbox token.
 
 ## Keep backend secrets in Supabase
 

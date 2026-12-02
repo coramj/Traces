@@ -72,12 +72,6 @@ export function MapView({ memories, selectedId, onSelect }: Props) {
     if (memory && memory.lng !== null && memory.lat !== null) mapRef.current.flyTo({ center: [memory.lng, memory.lat], zoom: 14, speed: 1.2 })
   }, [selectedId, memories, mapReady])
 
-  if (!token) return <div className="map-demo">
-    <div className="map-demo-grid" /><div className="map-water water-one" /><div className="map-water water-two" />
-    <svg className="map-roads" viewBox="0 0 1200 800" preserveAspectRatio="none" aria-hidden="true"><path d="M-30 590 C240 510 290 280 520 320 S820 560 1230 150"/><path d="M-30 240 C210 330 420 150 650 240 S900 540 1230 470"/><path d="M110 810 C270 580 670 610 800 -30"/><path d="M380 820 C510 620 780 410 1080 -20"/><path d="M-40 430 C260 400 620 390 1240 650"/><path d="M70 150 C280 200 390 460 570 820"/></svg>
-    <div className="map-label map-label-a">OLD TOWN</div><div className="map-label map-label-b">THE RIVERSIDE</div>
-    {memories.map((memory, index) => <button key={memory.id} className={`map-pin pin-${index} ${selectedId === memory.id ? 'pin-selected' : ''}`} onClick={() => onSelect(memory.id)} title={memory.title || memory.location}><img src={memory.image} alt="" /><span /></button>)}
-    <div className="map-config-card"><span className="config-dot"/><div><strong>Map preview</strong><small>Add a Mapbox token for the interactive map.</small></div></div><button className="map-locate" title="Mapbox location requires a token"><span>◎</span></button>
-  </div>
+  if (!token) return <div className="map-config-card map-config-state"><span className="config-dot"/><div><strong>Mapbox is not configured</strong><small>Add <code>VITE_MAPBOX_ACCESS_TOKEN</code> to enable the interactive map.</small></div></div>
   return <div className="mapbox-container" ref={container}>{mapError && <div className="mapbox-error"><strong>The map could not load.</strong><span>Check your Mapbox token and allowed app URLs.</span></div>}</div>
 }

@@ -1,6 +1,6 @@
 # TRACES
 
-A map-first travel journal for shared trips, photos, and the details worth keeping. This repository starts from a blank project and contains a working React web app, an explicitly local demo mode, Supabase migrations and an authenticated Trace Edge Function.
+A map-first travel journal for shared trips, photos, and the details worth keeping. This repository starts from a blank project and contains a working React web app, an explicitly local-only mode, Supabase migrations and an authenticated Trace Edge Function.
 
 ## Run locally
 
@@ -12,9 +12,9 @@ Copy-Item .env.example .env
 npm run dev
 ```
 
-Open the Vite URL printed in the terminal. With the Supabase variables empty, TRACES opens in **Local demo** mode. Trips and memory metadata persist in browser local storage. Captured image blobs are saved in IndexedDB before the memory is created. The app explicitly labels those memories as local and does not claim that they reached the cloud. The sample trips and photos are illustrative content; replace them by connecting your own Supabase project.
+Open the Vite URL printed in the terminal. With Supabase variables empty, TRACES opens in **Local only** mode. Trips and memory metadata persist in browser local storage. Captured image blobs are saved in IndexedDB before the memory is created. The app explicitly labels those memories as local and does not claim that they reached the cloud. The journal starts empty. Content created in this mode remains on this device and is not synchronized.
 
-The map uses a clickable preview without a Mapbox key. Set `VITE_MAPBOX_ACCESS_TOKEN` to enable the Mapbox GL JS v3 map, map clustering, map clicks, and geolocation controls. Restrict this public token to your app URLs in Mapbox. The manual location picker uses permanent forward geocoding because selected results are stored with memories; Mapbox requires a billing-enabled account for permanent geocoding. The picker also accepts manually entered coordinates when Mapbox is unavailable. See the [Geocoding API storage rules](https://docs.mapbox.com/api/search/geocoding/#storing-geocoding-results).
+The map uses a clickable preview when configured. Without a token, the app explains how to enable it. Set `VITE_MAPBOX_ACCESS_TOKEN` to enable the Mapbox GL JS v3 map, map clustering, map clicks, and geolocation controls. Restrict this public token to your app URLs in Mapbox. The manual location picker uses permanent forward geocoding because selected results are stored with memories; Mapbox requires a billing-enabled account for permanent geocoding. The picker also accepts manually entered coordinates when Mapbox is unavailable. See the [Geocoding API storage rules](https://docs.mapbox.com/api/search/geocoding/#storing-geocoding-results).
 
 ## Deploy to Vercel
 
