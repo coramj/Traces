@@ -21,6 +21,18 @@ const navItems = [
   { to: '/trace', label: 'Ask Trace', icon: MessageCircle },
 ]
 function TraceLogo() { return <Link to="/" className="brand"><TraceMark size="sm" /><span>traces<span className="brand-dot">.</span></span></Link> }
+function cloudErrorMessage(reason: unknown) {
+  if (typeof reason === 'object' && reason !== null && 'message' in reason && typeof reason.message === 'string') {
+    const message = reason.message
+    if (/relation .* does not exist|could not find the table|schema cache.*(?:profiles|trips|memories)/i.test(message)) {
+      return 'Supabase is connected, but the TRACES database migration has not been applied. Run supabase/migrations/202612020001_initial_schema.sql in the Supabase SQL Editor, then try again.'
+    }
+    const code = 'code' in reason && typeof reason.code === 'string' ? ` (${reason.code})` : ''
+    return `${message}${code}`
+  }
+  if (reason instanceof Error) return reason.message
+  return 'Could not load your journal. Check your connection and try again.'
+}
 function Sidebar({ onClose }: { onClose?: () => void }) {
   const activeTripId = useAppStore((state) => state.activeTripId)
   const trips = useAppStore((state) => state.trips)
@@ -44,6 +56,7 @@ function Shell() {
   const [authReady, setAuthReady] = useState(!hasSupabase)
   const [cloudLoading, setCloudLoading] = useState(false)
   const [cloudError, setCloudError] = useState('')
+  const [cloudRetry, setCloudRetry] = useState(0)
   const setCloudJournal = useAppStore((state) => state.setCloudJournal)
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const loc = useLocation()
@@ -57,9 +70,9 @@ function Shell() {
     if (!hasSupabase || !authReady || !session) return
     let active = true
     setCloudLoading(true); setCloudError('')
-    void (async () => { await supabase?.rpc('accept_my_trip_invitations'); const journal = await loadCloudJournal(session.user.id); if (active) setCloudJournal(journal.trips, journal.memories, journal.profile?.display_name, journal.profile?.bio, session.user.id) })().catch((error: unknown) => { if (active) setCloudError(error instanceof Error ? error.message : 'Could not load your journal.') }).finally(() => { if (active) setCloudLoading(false) })
+    void (async () => { await supabase?.rpc('accept_my_trip_invitations'); const journal = await loadCloudJournal(session.user.id); if (active) setCloudJournal(journal.trips, journal.memories, journal.profile?.display_name, journal.profile?.bio, session.user.id) })().catch((error: unknown) => { if (active) setCloudError(cloudErrorMessage(error)) }).finally(() => { if (active) setCloudLoading(false) })
     return () => { active = false }
-  }, [authReady, session, setCloudJournal])
+  }, [authReady, session, setCloudJournal, cloudRetry])
   useEffect(() => {
     if (!session?.user.id || !supabase) return
     const refresh = () => { void loadCloudJournal(session.user.id).then((journal) => setCloudJournal(journal.trips, journal.memories, journal.profile?.display_name, journal.profile?.bio, session.user.id)).catch(() => undefined) }
@@ -91,7 +104,7 @@ function Shell() {
   }, [session?.user.id, updateMemory, cloudLoading])
   if (hasSupabase && !authReady) return <AuthPage loading/>
   if (hasSupabase && !session) return <AuthPage/>
-  if (hasSupabase && cloudError) return <div className="cloud-error"><TraceMark size="lg"/><h1>Your journal couldn't open.</h1><p>{cloudError}</p><button className="button button-quiet" onClick={() => void supabase?.auth.signOut()}><LogOut size={14}/> Sign out</button></div>
+  if (hasSupabase && cloudError) return <div className="cloud-error"><TraceMark size="lg"/><h1>Your journal couldn't open.</h1><p>{cloudError}</p><div className="cloud-error-actions"><button className="button button-primary" onClick={() => { setCloudError(''); setCloudRetry((attempt) => attempt + 1) }}>Try again</button><button className="button button-quiet" onClick={() => void supabase?.auth.signOut()}><LogOut size={14}/> Sign out</button></div></div>
   const title = loc.pathname.startsWith('/trip') ? 'Trip map' : loc.pathname.startsWith('/memories') ? 'Memories' : loc.pathname.startsWith('/capture') ? 'Add a memory' : loc.pathname.startsWith('/trace') ? 'Your travel companion' : loc.pathname.startsWith('/profile') ? 'Your profile' : loc.pathname.startsWith('/trips/new') ? 'New trip' : 'Your trips'
   return <div className="app-shell"><Sidebar onClose={() => setSidebarOpen(false)}/>{sidebarOpen && <button className="sidebar-scrim" onClick={() => setSidebarOpen(false)} aria-label="Close navigation"/>}<main className="main-column"><header className="mobile-header"><button className="icon-button" onClick={() => setSidebarOpen(true)}><Menu size={19}/></button><TraceLogo/><Link to="/capture" className="icon-button"><Plus size={19}/></Link></header><div className="topbar"><div className="breadcrumb"><span>JOURNAL</span><span className="crumb-slash">/</span><strong>{title}</strong></div><div className="topbar-actions"><div className="sync-pill"><span className="sync-dot"/>{hasSupabase ? 'Cloud account' : 'Local demo'}<ChevronDown size={13}/></div><button className="icon-button notification-button" aria-label="Notifications"><Bell size={17}/><i/></button><Link to="/profile" className="top-avatar">{initials(useAppStore.getState().profileName)}</Link></div></div><Routes><Route path="/" element={<HomePage/>}/><Route path="/trips/new" element={<NewTripPage/>}/><Route path="/trip/:tripId" element={<TripPage/>}/><Route path="/memories" element={<MemoriesPage/>}/><Route path="/capture" element={<CapturePage/>}/><Route path="/trace" element={<TracePage/>}/><Route path="/profile" element={<ProfilePage/>}/><Route path="*" element={<Navigate to="/" replace/>}/></Routes><footer className="app-footer"><span>Made for the moments that stay.</span><span><span className="footer-status"/> {hasSupabase ? 'Supabase account · signed media' : 'Demo data stays on this device'}</span></footer></main></div>
 }

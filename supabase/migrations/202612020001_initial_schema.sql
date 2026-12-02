@@ -255,6 +255,11 @@ revoke all on function public.accept_my_trip_invitations() from public, anon;
 grant execute on function public.accept_my_trip_invitations() to authenticated;
 
 create trigger on_auth_user_created after insert on auth.users for each row execute function public.handle_new_user();
+-- OAuth users who signed in before this migration still need their profile row.
+insert into public.profiles(id, display_name, avatar_path)
+select id, coalesce(raw_user_meta_data ->> 'full_name', raw_user_meta_data ->> 'name', ''), raw_user_meta_data ->> 'avatar_url'
+from auth.users
+on conflict (id) do nothing;
 create trigger profiles_touch before update on public.profiles for each row execute function public.touch_updated_at();
 create trigger trips_touch before update on public.trips for each row execute function public.touch_updated_at();
 create trigger trip_members_guard before update on public.trip_members for each row execute function public.guard_trip_member_update();
