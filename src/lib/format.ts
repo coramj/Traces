@@ -1,0 +1,2 @@
+export const formatDate = (date: string) => { if (!date) return 'Dates not set'; const parsed = new Date(`${date}T12:00:00`); return Number.isNaN(parsed.getTime()) ? 'Dates not set' : parsed.toLocaleDateString('en', { month: 'short', day: 'numeric', year: 'numeric' }) }
+export const initials = (name: string) => name.trim().split(/\s+/).slice(0, 2).map((part) => part[0]?.toUpperCase()).join('') || 'TR'
