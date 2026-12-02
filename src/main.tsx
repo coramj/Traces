@@ -4,6 +4,7 @@ import { BrowserRouter } from 'react-router-dom'
 import 'mapbox-gl/dist/mapbox-gl.css'
 import './styles.css'
 import './overrides.css'
+import './motion.css'
 import App from './App'
 
 ReactDOM.createRoot(document.getElementById('root')!).render(<React.StrictMode><BrowserRouter><App /></BrowserRouter></React.StrictMode>)

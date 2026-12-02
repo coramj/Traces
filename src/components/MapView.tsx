@@ -4,8 +4,9 @@ import type { Feature, Point } from 'geojson'
 import type { Memory } from '../types'
 
 type ParticipantLocation = { userId: string; name: string; initials: string; color: string; latitude: number; longitude: number; updatedAt: string }
-type Props = { memories: Memory[]; selectedId: string | null; onSelect: (id: string) => void; locations?: ParticipantLocation[] }
-export function MapView({ memories, selectedId, onSelect, locations = [] }: Props) {
+type FocusLocation = { longitude: number; latitude: number; label: string }
+type Props = { memories: Memory[]; selectedId: string | null; onSelect: (id: string) => void; locations?: ParticipantLocation[]; focusLocation?: FocusLocation | null }
+export function MapView({ memories, selectedId, onSelect, locations = [], focusLocation = null }: Props) {
   const container = useRef<HTMLDivElement>(null)
   const mapRef = useRef<mapboxgl.Map | null>(null)
   const photoMarkers = useRef<mapboxgl.Marker[]>([])
@@ -94,6 +95,11 @@ export function MapView({ memories, selectedId, onSelect, locations = [] }: Prop
     const memory = memories.find((item) => item.id === selectedId)
     if (memory && memory.lng !== null && memory.lat !== null) mapRef.current.flyTo({ center: [memory.lng, memory.lat], zoom: 14, speed: 1.2 })
   }, [selectedId, memories, mapReady])
+
+  useEffect(() => {
+    if (!focusLocation || !mapReady || !mapRef.current) return
+    mapRef.current.flyTo({ center: [focusLocation.longitude, focusLocation.latitude], zoom: 13, speed: 0.9, curve: 1.35, essential: false })
+  }, [focusLocation, mapReady])
 
   if (!token) return <div className="map-config-card map-config-state"><span className="config-dot"/><div><strong>Mapbox is not configured</strong><small>Add <code>VITE_MAPBOX_ACCESS_TOKEN</code> to enable the interactive map.</small></div></div>
   return <div className="mapbox-container" ref={container}>{mapError && <div className="mapbox-error"><strong>The map could not load.</strong><span>Check your Mapbox token and allowed app URLs.</span></div>}</div>
