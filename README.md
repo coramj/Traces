@@ -70,7 +70,7 @@ npx supabase gen types typescript --local | Set-Content -Encoding utf8 src/lib/d
 
 ## Cloud setup for invites, weather, and push
 
-1. Apply `supabase/migrations/202612020001_initial_schema.sql` in the hosted project's SQL Editor. The migration includes RLS, invite-link RPCs, location sessions, notification preferences, and the forecast cache.
+1. Apply `supabase/migrations/202612020001_initial_schema.sql`, then `supabase/migrations/202612020002_atomic_trip_creation.sql` in the hosted project's SQL Editor. The migrations include RLS, invite-link and atomic trip-creation RPCs, location sessions, notification preferences, and the forecast cache.
 2. Deploy the Edge Functions from the repository root:
 
    ```powershell

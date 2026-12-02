@@ -50,11 +50,33 @@ export async function loadCloudJournal(userId: string) {
 
 export async function createCloudTrip(input: { name: string; destination: string; description: string; start: string; end: string }, userId: string) {
   if (!supabase) throw new Error('Supabase is not configured.')
-  const { data, error } = await supabase.from('trips').insert({ created_by: userId, name: input.name, destination: input.destination, description: input.description, starts_on: input.start || null, ends_on: input.end || null }).select().single()
+  const { data: tripId, error: createError } = await supabase.rpc('create_trip', {
+    trip_name: input.name,
+    trip_destination: input.destination,
+    trip_description: input.description,
+    trip_starts_on: input.start || null,
+    trip_ends_on: input.end || null,
+  })
+  if (createError) throw createError
+  const { data, error } = await supabase.from('trips').select('*').eq('id', tripId).single()
   if (error) throw error
-  const { error: memberError } = await supabase.from('trip_members').insert({ trip_id: data.id, user_id: userId, role: 'owner', status: 'accepted', invited_by: userId, joined_at: new Date().toISOString() })
-  if (memberError) throw memberError
   return { id: data.id, name: data.name, destination: data.destination, description: data.description || '', start: data.starts_on || '', end: data.ends_on || '', cover: '', members: [{ id: userId, name: 'You', initials: 'YO', color: palette[2] }] }
+}
+
+export function tripCreationErrorMessage(reason: unknown) {
+  if (typeof reason === 'object' && reason !== null) {
+    const message = 'message' in reason && typeof reason.message === 'string' ? reason.message : ''
+    const code = 'code' in reason && typeof reason.code === 'string' ? reason.code : ''
+    if (/create_trip|schema cache|could not find the function/i.test(message) || code === 'PGRST202' || code === '42883') {
+      return 'Trip creation needs its database setup. Apply any pending TRACES migrations in order: 202612020001_initial_schema.sql, then 202612020002_atomic_trip_creation.sql.'
+    }
+    if (/relation .* does not exist|could not find the table/i.test(message) || code === 'PGRST205' || code === '42P01') {
+      return 'The TRACES database is not initialized. Run the Supabase migration files in order, then try again.'
+    }
+    if (code === '42501') return 'Supabase blocked this trip because of its permissions. Sign out and back in; if it continues, apply the latest TRACES migrations.'
+    if (message) return `${message}${code ? ` (${code})` : ''}`
+  }
+  return reason instanceof Error ? reason.message : 'The trip could not be saved. Check your connection and Supabase setup, then try again.'
 }
 
 export async function uploadCloudMemory(input: { file: File; userId: string; memory: { id: string; tripId: string; title: string; note: string; location: string; category: string; date: string; lat: number | null; lng: number | null } }) {
