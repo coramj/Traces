@@ -118,8 +118,9 @@ function HomePage() {
   </div>
 }
 function TripCard({ trip, index }: { trip: Trip; index: number }) {
-  const memory = useAppStore((state) => state.memories.filter((item) => item.tripId === trip.id))
-  return <Link to={`/trip/${trip.id}`} className={`trip-card trip-card-${index}`}><div className="trip-photo"><img src={trip.cover} alt=""/><span className="photo-index">0{index + 1}</span><button className="trip-more" disabled title="Trip options are not available yet" aria-label="Trip options"><Ellipsis size={18}/></button><div className="photo-bottom"><span className="trip-place"><MapPin size={12}/>{trip.destination}</span><span className="trip-date">{trip.start ? new Date(`${trip.start}T12:00`).toLocaleDateString('en', { month: 'short' }) : 'Dates'} — {trip.end ? new Date(`${trip.end}T12:00`).toLocaleDateString('en', { month: 'short', day: 'numeric' }) : 'to come'}</span></div></div><div className="trip-card-meta"><div><h3>{trip.name}</h3><span>{memory.length} memories <span>·</span> {trip.members.length} travelers{trip.localOnly ? ' · on this device' : ''}</span></div><AvatarStack members={trip.members} limit={3}/></div></Link>
+  const memories = useAppStore((state) => state.memories)
+  const memoryCount = memories.filter((memory) => memory.tripId === trip.id).length
+  return <Link to={`/trip/${trip.id}`} className={`trip-card trip-card-${index}`}><div className="trip-photo"><img src={trip.cover} alt=""/><span className="photo-index">0{index + 1}</span><button className="trip-more" disabled title="Trip options are not available yet" aria-label="Trip options"><Ellipsis size={18}/></button><div className="photo-bottom"><span className="trip-place"><MapPin size={12}/>{trip.destination}</span><span className="trip-date">{trip.start ? new Date(`${trip.start}T12:00`).toLocaleDateString('en', { month: 'short' }) : 'Dates'} — {trip.end ? new Date(`${trip.end}T12:00`).toLocaleDateString('en', { month: 'short', day: 'numeric' }) : 'to come'}</span></div></div><div className="trip-card-meta"><div><h3>{trip.name}</h3><span>{memoryCount} memories <span>·</span> {trip.members.length} travelers{trip.localOnly ? ' · on this device' : ''}</span></div><AvatarStack members={trip.members} limit={3}/></div></Link>
 }
 function NewTripPage() {
   const addTrip = useAppStore((state) => state.addTrip)

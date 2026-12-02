@@ -16,6 +16,10 @@ Open the Vite URL printed in the terminal. With the Supabase variables empty, TR
 
 The map uses a clickable preview without a Mapbox key. Set `VITE_MAPBOX_ACCESS_TOKEN` to enable the Mapbox GL JS v3 map, map clustering, map clicks, and geolocation controls. Restrict this public token to your app URLs in Mapbox. The manual location picker uses permanent forward geocoding because selected results are stored with memories; Mapbox requires a billing-enabled account for permanent geocoding. The picker also accepts manually entered coordinates when Mapbox is unavailable. See the [Geocoding API storage rules](https://docs.mapbox.com/api/search/geocoding/#storing-geocoding-results).
 
+## Deploy to Vercel
+
+This project includes `vercel.json` for React Router deep links and [VERCEL_DEPLOYMENT.md](VERCEL_DEPLOYMENT.md) with the Vercel build settings and credential destinations. Use `.env.vercel.example` as the paste-ready list of frontend variable names. Gemini belongs in Supabase Edge Function secrets; Google OAuth credentials belong in Supabase Auth and Google Cloud, not Vercel.
+
 ## Environment and secrets
 
 Copy `.env.example` to `.env` for frontend values:
